@@ -1,8 +1,7 @@
 # Sistema de Monitoreo Territorial de la Respuesta Institucional – MTDH
 
-> **Versión actual:** se muestra solo el módulo «Capacidad institucional», sin portada ni pestañas. Para volver a los 5 módulos, en `index.html` cambie la clase `un-modulo` de `<body>` por `en-inicio` y publique los datos de los demás módulos.
->
-> **Versión en revisión:** `revision.html` muestra la portada, los 5 módulos y los centros con esferas iguales. Se genera desde `index.html` con `python -I scripts/20_revision.py .`
+> **Versión en revisión:** portada, 5 módulos y centros de acopio con esferas del mismo tamaño.
+
 
 Plan de Actuación: Juntos ante el Fenómeno de El Niño. Mapa web (Leaflet, estático), demo para GitHub Pages
 antes de pasar al servidor institucional con usuario y contraseña.
