@@ -51,7 +51,7 @@
   }
 
   function iniciarMapa() {
-    map = L.map('map', { zoomControl: false, minZoom: 4, zoomSnap: 0.5 }).setView([-1.6, -83.6], 6);
+    map = L.map('map', { zoomControl: false, minZoom: 4, zoomSnap: SOLO ? 0.25 : 0.5 }).setView([-1.6, -83.6], 6);
     map.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
     L.control.zoom({ position: 'topleft', zoomInTitle: 'Acercar', zoomOutTitle: 'Alejar' }).addTo(map);
     L.control.scale({ position: 'bottomleft', imperial: false }).addTo(map);
@@ -91,6 +91,7 @@
     d.className = 'legend centro';
     d.innerHTML = '<div class="lg-h"><span>Leyenda</span><button title="Minimizar o expandir la leyenda">–</button></div><div class="lg-b"></div>';
     lgBody = d.querySelector('.lg-b');
+    if (SOLO && innerWidth < 1100) { d.classList.add('min'); d.querySelector('button').textContent = '+'; } // en pantallas medianas y celulares no tapa el país
     d.querySelector('.lg-h').onclick = () => {
       d.classList.toggle('min');
       d.querySelector('button').textContent = d.classList.contains('min') ? '+' : '–';
@@ -235,7 +236,7 @@
     // borde oscuro debajo + ámbar intenso encima: se distingue sobre mapa claro, OSM y satélite
     if (f.length) limites.sel = L.featureGroup([
       L.geoJSON(f, { pane: 'dpa', interactive: false, style: { color: '#1F2330', weight: 7, opacity: 0.55, fill: false } }),
-      L.geoJSON(f, { pane: 'dpa', interactive: false, style: { color: '#FFB000', weight: 3.5, opacity: 1, fill: true, fillColor: '#FFB000', fillOpacity: 0.07 } }),
+      L.geoJSON(f, { pane: 'dpa', interactive: false, style: { color: '#FFB000', weight: 3.5, opacity: 1, fill: true, fillColor: '#FFB000', fillOpacity: SOLO ? 0 : 0.07 } }),
     ]).addTo(map);
   }
 
@@ -283,7 +284,7 @@
   // ---------------- marcadores ----------------
   // centros de acopio: esfera morada con su n.º si tienen bienes en stock y círculo claro con borde morado si no tienen
   const stockSel = () => { const v = new Set(filtrados('Centro de acopio').map((c) => c.n)); return STOCK.filter((s) => v.has(s.n)); };
-  const corteStock = () => (STOCK.length ? `${fecha(STOCK[0].fecha_corte)}, ${STOCK[0].hora_corte}` : '');
+  const corteStock = () => (STOCK.length ? [fecha(STOCK[0].fecha_corte), STOCK[0].hora_corte].filter(Boolean).join(', ') : '');
   const conStock = (c) => !!c.stock && c.stock.stock_total > 0;
   const escZoom = () => { const z = map.getZoom(); return (z < 6 ? 0.62 : z < 7 ? 0.78 : z < 8 ? 0.95 : 1.15) * (innerWidth < 760 ? 0.85 : 1); };
   // todas las esferas tienen el mismo tamaño; el color dice si hay bienes
@@ -333,7 +334,7 @@
   const expoTxt = (v) => (!v || v === 'Sin evaluar' ? 'Sin evaluar (zona no valorada en la capa)' : v === 'Sin susceptibilidad' ? 'No · sin susceptibilidad' : `Sí · susceptibilidad ${v.toLowerCase()}`);
   function expoHtml(v, k) {
     const c = CAPAS[k].cats.find((x) => x[1] === v);
-    return `${c ? `<span class="sw-exp" style="background:${c[2]}"></span>` : ''}${esc(expoTxt(v))}`;
+    return `${c ? `<span class="sw-exp" style="${SOLO ? muestra(c) : `background:${c[2]}`}"></span>` : ''}${esc(expoTxt(v))}`;
   }
   // ingresos − egresos = stock, en forma de resta
   const resta = (s) => `<table class="resta"><tr><td>Ingresos</td><td>${nf.format(s.ingresos)}</td></tr><tr><td>− Egresos</td><td>${nf.format(s.egresos)}</td></tr><tr class="t"><td>= Stock</td><td>${nf.format(s.stock_total)}</td></tr></table>`;
@@ -351,7 +352,7 @@
     const fila = (k, v) => (v ? `<tr><td>${k}</td><td>${esc(v)}</td></tr>` : '');
     return `<div class="pop"><h3>${c.n ? `${c.n}. ` : ''}${esc(c.nombre)}</h3><table>${fila('Provincia', titulo(c.provincia_dpa))}${fila('Cantón', titulo(c.canton_dpa))}${fila('Parroquia', titulo(c.parroquia_dpa))}${fila('Dirección', c.direccion)}</table>` +
       `<div class="acciones"><a class="a1" href="https://www.google.com/maps/dir/?api=1&destination=${c.lat},${c.lon}" target="_blank" rel="noopener">Cómo llegar</a></div>` +
-      (c.stock ? `<details class="mas"><summary>Ingresos, egresos y stock</summary>${resta(c.stock)}<p class="sub3">Corte: ${corteStock()}. El detalle por grupo está en el panel derecho.</p></details>` : '') + '</div>';
+      (c.stock && !SOLO ? `<details class="mas"><summary>Ingresos, egresos y stock</summary>${resta(c.stock)}<p class="sub3">Corte: ${corteStock()}. El detalle por grupo está en el panel derecho.</p></details>` : '') + '</div>';
   }
   // al desplegar la ventana crece: se reubica para que no se salga del mapa
   document.addEventListener('toggle', (e) => { if (!e.target.matches?.('.pop details.mas')) return; const p = map._popup; if (p?.isOpen()) { p._updateLayout(); p._updatePosition(); p._adjustPan(); } }, true);
@@ -367,6 +368,10 @@
     if (!['Muy Alto', 'Alto', 'Medio'].some((k) => niv.has(k))) niv = new Set([...niv, ...[[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [0.7, -0.7], [-0.7, 0.7], [-0.7, -0.7]].flatMap(([a, b]) => nivEn(c.lat + a * 0.00018, c.lon + b * 0.00018))]);
     const p = gj.features[0].properties, n = ['Muy Alto', 'Alto', 'Medio'].find((x) => niv.has(x));
     const t = `${n ? `nivel ${n.toLowerCase()}` : 'fuera de las zonas de la advertencia'}${niv.has('Crecida') ? ', en zona de crecida' : ''}`;
+    if (SOLO && !vencida(p)) { // mismos colores y nombres que la leyenda
+      const cats = CAPAS.advertencia.cats.filter((x) => x[0] === n || (x[0] === 'Crecida' && niv.has('Crecida'))).sort((a, b) => (a[0] === 'Crecida') - (b[0] === 'Crecida'));
+      return (cats.map((x) => `<span class="al-f"><span class="sw-exp" style="${muestra(x).replace(/"/g, '&quot;')}"></span>${esc(x[1])}</span>`).join('') || '<span class="al-f">Fuera de las zonas de la advertencia</span>') + `<small class="al-v">Advertencia n.º ${esc(p.no)}, hasta el ${esc(fechaHora(p.end))}</small>`;
+    }
     return vencida(p) ? `<span class="venc">Sin alerta vigente en el mapa.</span> Última cargada: n.º ${esc(p.no)}, ${t} (venció el ${esc(fechaHora(p.end).slice(0, 10))})`
       : `${t[0].toUpperCase()}${t.slice(1)} · advertencia n.º ${esc(p.no)}, hasta el ${esc(fechaHora(p.end))}`;
   }
@@ -387,7 +392,7 @@
   function pintarPuntos(ajustar) {
     capa.clearLayers(); marcadores.clear();
     const lista = filtrados('Centro de acopio'), todos = filtrados();
-    nodos = lista; const mg = margenes(), lg = document.querySelector('.legend.centro'), pad = { autoPanPaddingTopLeft: [mg.paddingTopLeft[0] - 8, innerWidth < 760 ? 112 : 12], autoPanPaddingBottomRight: [mg.paddingBottomRight[0] - 8, cabeLeyenda() ? lg.offsetHeight + 45 : 12] }; // la ventana no queda debajo de los paneles, los botones ni la leyenda
+    nodos = lista; const mg = margenes(), lg = document.querySelector('.legend.centro'), pad = { autoPanPaddingTopLeft: [mg.paddingTopLeft[0] - 8, innerWidth < 760 ? 112 : SOLO ? 64 : 12], autoPanPaddingBottomRight: [mg.paddingBottomRight[0] - 8, cabeLeyenda() ? lg.offsetHeight + 45 : 12] }; // la ventana no queda debajo de los paneles, los botones ni la leyenda
     nodos.forEach((c) => {
       const con = conStock(c), m = L.marker([c.lat, c.lon], { icon: icono(c, estado.sel === c.n), riseOnHover: true, zIndexOffset: estado.sel === c.n ? 9000 : con ? 5000 : 0, alt: `Centro de acopio ${c.n}, ${c.ciudad}` })
         .bindTooltip(`<b>${c.n}. ${esc(c.ciudad)}</b><br>${con ? `${nf.format(c.stock.stock_total)} bienes en stock` : 'Sin bienes registrados'}`, { className: 'tt', direction: 'top', offset: [0, -10] })
@@ -412,7 +417,14 @@
     return { paddingTopLeft: [izq + 20, 20], paddingBottomRight: [der + 20, 60], duration: 0.6 };
   }
   // vista nacional: todo el país con Galápagos, por encima de la leyenda
+  let continente;
   function verPais(animar) {
+    if (SOLO) { // sin Galápagos, que no tiene centros; a la derecha queda espacio para la leyenda
+      continente ||= L.geoJSON({ type: 'FeatureCollection', features: DPA.prov.features.filter(({ properties: { DPA_PROVIN: k } }) => +k >= 1 && +k <= 24 && k !== '20') }).getBounds();
+      const m = margenes(), pc = innerWidth >= 760, o = { paddingTopLeft: [m.paddingTopLeft[0] - 8, 12], paddingBottomRight: [m.paddingBottomRight[0] + (pc ? -8 : -10), pc ? 12 : 60], duration: 0.6 };
+      if (animar) map.flyToBounds(continente, o); else map.fitBounds(continente, { ...o, animate: false });
+      return;
+    }
     const op = margenes(), lg = document.querySelector('.legend.centro');
     op.paddingTopLeft[0] -= 10; op.paddingBottomRight[0] -= 10;
     op.paddingBottomRight[1] = Math.max(60, Math.min(lg.offsetHeight + 30, map.getSize().y * 0.5));
@@ -449,7 +461,9 @@
 
     ({ cap: panelCap, dem: panelDem, comp: panelComp, senae: panelSenae, disp: panelDisp, desp: panelDesp, bre: panelBre })[vista()]();
   }
-  const kpis = (L) => ($('kpis').innerHTML = L.map(([v, t, c = '']) => `<div class="kpi ${c}"><span class="kpi-v">${typeof v === 'number' ? nf.format(v) : v}</span><span class="kpi-l">${t}</span></div>`).join(''));
+  const ICO = { caja: '<path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8"/>', cajaOk: '<path d="M20 11V8l-8-4-8 4v8l8 4M4 8l8 4 8-4M12 12v8M14.500 17.500l2 2 4-4.500"/>', entra: '<path d="M12 4v10M8 10.500l4 4 4-4M4 15v5h16v-5"/>', sale: '<path d="M12 14.500V4M8 8l4-4 4 4M4 15v5h16v-5"/>',
+    centro: '<path d="M4 20V9l8-5 8 5v11M4 20h16M8 20v-7h8v7M8 16.500h8"/>', oficina: '<path d="M6 20V4h12v16M4 20h16M10 8h.1M14 8h.1M10 12h.1M14 12h.1M10.500 20v-4h3v4"/>', bodega: '<path d="M3 20V9l9-4 9 4v11M3 20h18M7 20v-8h10v8M7 16h10"/>' };
+  const kpis = (L) => ($('kpis').innerHTML = L.map(([v, t, c = '', ic]) => `<div class="kpi ${c}">${ic ? `<span class="kpi-ic" aria-hidden="true"><svg viewBox="0 0 24 24">${ICO[ic]}</svg></span>` : ''}<span class="kpi-t"><span class="kpi-v">${typeof v === 'number' ? nf.format(v) : v}</span><span class="kpi-l">${t}</span></span></div>`).join(''));
   const clicProv = (sel) => document.querySelectorAll(`${sel} [data-k]`).forEach((b) => (b.onclick = () => fijar('prov', b.dataset.k === estado.prov ? '' : b.dataset.k)));
   const marcarLista = () => document.querySelectorAll('#lista .it').forEach((e) => e.classList.toggle('sel', e.dataset.id === estado.det));
   // barras horizontales por territorio: filas [código, nombre, valor, color]
@@ -485,8 +499,8 @@
   function pastel(ing, egr) {
     if (!(ing > 0) || egr < 0 || egr > ing) return '';
     const p = egr / ing, pc = (x) => `${(100 * x).toLocaleString('es-EC', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %`, G = 2 * Math.PI, pt = (a) => `${(40 * Math.sin(a)).toFixed(2)} ${(-40 * Math.cos(a)).toFixed(2)}`;
-    const parte = (a, b, col, t) => (b - a >= 0.99999 ? `<circle r="40" fill="${col}"><title>${t}</title></circle>` : b > a ? `<path d="M0 0L${pt(a * G)}A40 40 0 ${b - a > 0.5 ? 1 : 0} 1 ${pt(b * G)}Z" fill="${col}" stroke="#fff" stroke-width="2"><title>${t}</title></path>` : '');
-    const F = [['#E07B00', 'Egresos', egr, p], ['#6A4FB3', 'En stock', ing - egr, 1 - p]];
+    const parte = (a, b, col, t) => (b - a >= 0.99999 ? `<circle r="40" fill="${col}"${SOLO ? ' stroke="#6C63C7" stroke-width="1.3"' : ''}><title>${t}</title></circle>` : b > a ? `<path d="M0 0L${pt(a * G)}A40 40 0 ${b - a > 0.5 ? 1 : 0} 1 ${pt(b * G)}Z" fill="${col}" stroke="${SOLO ? '#6C63C7' : '#fff'}" stroke-width="${SOLO ? 1.3 : 2}" stroke-linejoin="round"><title>${t}</title></path>` : '');
+    const F = [[SOLO ? '#F4F1FC' : '#E07B00', 'Egresos', egr, p], [SOLO ? '#6A2FB5' : '#6A4FB3', 'En stock', ing - egr, 1 - p]];
     return `<div class="pastel"><svg xmlns="http://www.w3.org/2000/svg" width="92" height="92" viewBox="-42 -42 84 84" role="img" aria-label="Egresos ${pc(p)}, en stock ${pc(1 - p)}">${parte(0, p, F[0][0], `Egresos: ${nf.format(egr)} (${pc(p)})`)}${parte(p, 1, F[1][0], `En stock: ${nf.format(ing - egr)} (${pc(1 - p)})`)}</svg>` +
       `<div><p>De ${nf.format(ing)} bienes ingresados</p>${F.map(([col, t, v, q]) => `<div class="pa-f"><i style="background:${col}"></i><span>${t}</span><b>${pc(q)}</b><small>${nf.format(v)}</small></div>`).join('')}</div></div>`;
   }
@@ -502,7 +516,7 @@
     const lista = filtrados(), n = (t) => lista.filter((c) => c.tipo === t).length, tr = TRANS.filter(enProvCan);
     const ve = (t) => sumaN(tr.filter((r) => tipo(r) === t), 'operativos');
     const st = stockSel(), sv = (k) => sumaN(st, k);
-    kpis([[sv('stock_total'), 'Bienes en stock en centros de acopio'], [st.filter((s) => s.stock_total > 0).length, 'Centros de acopio con stock', 'k2'], [sv('ingresos'), 'Ingresos de bienes', 'k6'], [sv('egresos'), 'Egresos de bienes', 'k6'], [n('Centro de acopio'), 'Centros de acopio'], ...(incluye('Dirección provincial') ? [[n('Dirección provincial'), 'Direcciones provinciales', 'k2']] : []), ...(incluye('Bodega') ? [[n('Bodega'), 'Bodegas', 'k6']] : []),
+    kpis([[sv('stock_total'), 'Bienes en stock en centros de acopio', '', 'caja'], [st.filter((s) => s.stock_total > 0).length, 'Centros de acopio con stock', 'k2', 'cajaOk'], [sv('ingresos'), 'Ingresos de bienes', 'k6', 'entra'], [sv('egresos'), 'Egresos de bienes', 'k6', 'sale'], [n('Centro de acopio'), 'Centros de acopio', '', 'centro'], ...(incluye('Dirección provincial') ? [[n('Dirección provincial'), 'Direcciones provinciales', 'k2', 'oficina']] : []), ...(incluye('Bodega') ? [[n('Bodega'), 'Bodegas', 'k6', 'bodega']] : []),
       ...(VER_TRANSPORTE ? [[ve('camioneta'), 'Camionetas operativas', 'k3'], [ve('camion'), 'Camiones operativos', 'k3 k5'], [ve('furgoneta'), 'Furgonetas operativas', 'k6']] : [])]);
     pintarNombres(); pintarDetalle(); pintarBienes(st, n('Centro de acopio')); if (VER_TRANSPORTE) pintarTransporte(tr);
     const porCanton = !!estado.prov, base = CAP.filter((c) => incluye(c.tipo) && enProv(c)), nom = new Map(), m = new Map();
@@ -661,6 +675,17 @@
   const RAMPA = { impactadas: ['#F4A79D', '#D64B3C', '#7F1710'], damnificadas: ['#F4A79D', '#D64B3C', '#7F1710'], afectadas: ['#FBC081', '#E87F1E', '#8A4204'], comp: ['#BBA9E4', '#7C5FC2', '#3B2478'], disp: ['#90CDD5', '#2E8E9E', '#0B4A57'], cap: ['#D3CEF2', '#A297E0', '#6A5CC0'] };
   const CORTES = { cap: () => [[1, '1 – 100'], [101, '101 – 1.000'], [1001, 'Más de 1.000']], dem: () => [[1, '1 – 1.000'], [1001, '1.001 – 15.000'], [15001, 'Más de 15.000']], comp: () => [[1, '1 – 20'], [21, '21 – 50'], [51, 'Más de 50']],
     disp: () => [[1, `1 – ${nf.format(MIN_KITS - 1)}`], [MIN_KITS, `${nf.format(MIN_KITS)} – ${nf.format(MAX_KITS)}`], [MAX_KITS + 1, `Más de ${nf.format(MAX_KITS)}`]] };
+  // mapa de centros de acopio (un módulo): amarillo a marrón, blanco sin stock y cortes naturales de Jenks
+  const RAMPA_CEN = ['#FFEC9E', '#EE9A3A', '#7A1F12'];
+  function jenks(datos, k) { // máximo de cada clase, con la menor variación posible dentro de las clases (Fisher-Jenks)
+    const v = [...datos].sort((a, b) => a - b), n = v.length; k = Math.min(k, new Set(v).size); if (!k) return [];
+    const S = [0], Q = [0]; v.forEach((x, i) => { S.push(S[i] + x); Q.push(Q[i] + x * x); });
+    const sse = (i, j) => Q[j] - Q[i] - (S[j] - S[i]) ** 2 / (j - i); // valores i … j-1
+    const C = [Array(n + 1).fill(Infinity)], D = [[]]; C[0][0] = 0;
+    for (let c = 1; c <= k; c++) { C.push(Array(n + 1).fill(Infinity)); D.push([]); for (let j = c; j <= n; j++) for (let i = c - 1; i < j; i++) { const t = C[c - 1][i] + sse(i, j); if (t < C[c][j]) { C[c][j] = t; D[c][j] = i; } } }
+    const out = []; for (let c = k, j = n; c > 0; j = D[c][j], c--) out.unshift(v[j - 1]);
+    return [...new Set(out)];
+  }
   function coroSpec() {
     const v = vista(), clas = (f, r, cero = '0') => { const c = f(); return { clases: [{ txt: cero, color: 'transparent' }, ...c.map(([, txt], i) => ({ txt, color: r[i] }))], color: (x) => (x > 0 ? r[c.reduce((a, [m], i) => (x >= m ? i : a), 0)] : 'transparent') }; };
     const prov = (L, k) => new Map(L.map((r) => [r.cod_prov, Number(r[k])]));
@@ -668,6 +693,11 @@
       if (!$('cCoro').checked) return null;
       const [niv, campo, ck, feats] = estado.can ? ['parroquia', 'DPA_PARROQ', 'cod_poligono', DPA.par.features.filter((f) => f.properties.DPA_CANTON === estado.can)]
         : estado.prov ? ['cantón', 'DPA_CANTON', 'cod_canton', DPA.can.features.filter((f) => f.properties.DPA_PROVIN === estado.prov)] : ['provincia', 'DPA_PROVIN', 'cod_prov', DPA.prov.features];
+      if (SOLO) { // cortes con todos los territorios del mismo nivel: el color significa lo mismo en cualquier provincia
+        const tot = sumarPor(STOCK, (r) => r[ck], 'stock_total'), max = jenks([...tot.values()].filter((x) => x > 0), RAMPA_CEN.length), col = RAMPA_CEN;
+        return { titulo: `Stock total por ${niv}`, campo, feats, val: new Map(feats.map((f) => [f.properties[campo], tot.get(f.properties[campo]) || 0])), color: (x) => (x > 0 ? col[max.findIndex((m) => x <= m)] : '#FFFFFF'),
+          clases: [{ txt: 'Sin stock', color: '#FFFFFF' }, ...max.map((m, i) => { const a = i ? max[i - 1] + 1 : 1; return { txt: a === m ? nf.format(m) : `${nf.format(a)} – ${nf.format(m)}`, color: col[i] }; })] };
+      }
       return { titulo: `Stock total por ${niv}`, campo, feats, val: sumarPor(STOCK, (r) => r[ck], 'stock_total'), ...clas(CORTES.cap, RAMPA.cap, 'Sin stock') };
     }
     if (v === 'dem') return { titulo: DEM_TXT[estado.dem], campo: 'DPA_PROVIN', feats: DPA.prov.features, val: prov(DEMANDA, estado.dem), ...clas(CORTES.dem, RAMPA[estado.dem]) };
@@ -687,7 +717,7 @@
   }
   let capaCoro, rendCoro;
   // en capacidad institucional se aclara al acercarse, para que se vean las calles
-  const opCoro = () => { const z = map.getZoom(); return vista() !== 'cap' ? 0.85 : z >= 13 ? 0.12 : z >= 11 ? 0.35 : 0.7; };
+  const opCoro = () => { const z = map.getZoom(); return vista() !== 'cap' ? 0.85 : z >= 13 ? 0.12 : z >= 11 ? 0.35 : SOLO ? 0.85 : 0.7; };
   function pintarCoro() {
     if (capaCoro) { map.removeLayer(capaCoro); capaCoro = null; }
     const e = coroSpec(); if (!e) return;
@@ -1143,7 +1173,8 @@
       const altoIzq = Mh + cLeg.height;
       // indicadores: los bloques del panel derecho que alcanzan en la altura del mapa (sin el listado)
       const cPan = await foto($('panelDer'), `width:${AN}px;height:auto;overflow:visible;border:0;box-shadow:none;`, (t) => {
-        t.querySelector('#lista').closest('.card').remove(); if (!estado.det) t.querySelector('#detalle').closest('.card').remove(); t.querySelectorAll('[hidden], details:not([open]) > :not(summary)').forEach((x) => x.remove()); // html2canvas dibuja también lo que está plegado
+        if (SOLO) { t.querySelector('.ambito').after($('kpis').cloneNode(true)); t.querySelectorAll('.otro').forEach((x) => x.remove()); }
+        t.querySelector('#lista')?.closest('.card').remove(); if (!estado.det) t.querySelector('#detalle').closest('.card').remove(); t.querySelectorAll('[hidden], details:not([open]) > :not(summary)').forEach((x) => x.remove()); // html2canvas dibuja también lo que está plegado
         while (t.children.length > 3 && t.offsetHeight > altoIzq / S) t.lastElementChild.remove();
       });
       const W = Mw + cPan.width, bodyH = Math.max(altoIzq, cPan.height), headH = 62 * S;
@@ -1398,6 +1429,7 @@
 
   // ---------------- interfaz ----------------
   function iniciarInterfaz() {
+    if (SOLO) { $('franja').appendChild($('kpis')); $('cCoro').checked = false; } // datos generales arriba; el stock por territorio se ve al marcarlo en «Capas»
     const ajustar = () => setTimeout(() => map.invalidateSize(), 260);
     if (window.innerWidth < 760) document.body.classList.remove('panel-abierto', 'info-abierta');
     $('btnPanel').onclick = () => { const ab = document.body.classList.toggle('panel-abierto'); $('btnPanel').setAttribute('aria-expanded', ab); ajustar(); };
